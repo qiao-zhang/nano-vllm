@@ -22,7 +22,10 @@ class Sequence:
         self.last_token = token_ids[-1]
         self.num_tokens = len(self.token_ids)
         self.num_prompt_tokens = len(token_ids)
+        # num_cached_tokens：已经算过、KV已经写入缓存的token数 
         self.num_cached_tokens = 0
+
+        # Q: 什么是 调度token数？
         self.num_scheduled_tokens = 0
         self.is_prefill = True
         self.block_table = []
@@ -68,6 +71,12 @@ class Sequence:
         self.token_ids.append(token_id)
         self.last_token = token_id
         self.num_tokens += 1
+    
+
+    # __getstate__ 和 __setstate__ 是 Python pickle 机制的两个钩子。
+    # Sequence 定义这两个函数，是为了让 Tensor Parallel（TP）的 worker 进程在接收 seqs 时只传输必要状态。
+    # TP=1（只有一个进程）时，这两个函数不会执行；
+    # 只有 tensor_parallel_size > 1 时，ModelRunner.write_shm 才会调用 pickle.dumps，从而触发它们。
 
     def __getstate__(self):
         last_state = self.last_token if not self.is_prefill else self.token_ids
