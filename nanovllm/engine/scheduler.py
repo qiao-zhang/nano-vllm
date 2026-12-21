@@ -65,6 +65,7 @@ class Scheduler:
             # A：这里的语义是：只有当本步还没有调度任何seq时，才允许把*一个*放不下的seq切块，先处理它的一部分prefill。
             #    只允许对waiting的队首做chunked prefill，以及每一步只要有任何prefill的调度就不做decode，这些都是nano-vllm的简化，保证调度循环简单、FIFO、可预测
             #    vLLM V1 里 chunked prefill 是默认开启的一等功能：prefill/decode 共享 token budget，running 的 decode 请求先调度，waiting 的 prefill 可以在预算边界被切块，并且允许同一批里混合 decode 与 prefill/chunked prefill
+
             if not seq.block_table:
                 self.block_manager.allocate(seq, num_cached_blocks)
             seq.num_scheduled_tokens = min(num_tokens, remaining)

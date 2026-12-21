@@ -22,12 +22,19 @@ class Sequence:
         self.last_token = token_ids[-1]
         self.num_tokens = len(self.token_ids)
         self.num_prompt_tokens = len(token_ids)
-        # num_cached_tokens：已经算过、KV已经写入缓存的token数 
+        # num_cached_tokens：已经算过、KV已经写入缓存的token数
+        # 对 decode 中的 seq 有一个有用的不变量：调度前恒有 num_cached_tokens == num_tokens - 1，因为最后一个刚采出的 token 还没算 KV
         self.num_cached_tokens = 0
 
         # Q: 什么是 调度token数？
+        # A：本步调度给这条 seq 的 token 数：prefill 为分到的 chunk 大小，decode 为 1
+        #    postprocess 中会加到 num_cached_tokens 上再清零
         self.num_scheduled_tokens = 0
+
+        # 这条 seq 下一次被调度应走 prefill 路径：初始 True，被 decode 调度时置 False，被抢占时重置 True
+        # __getstate__ 靠它决定发完整 token_ids 还是只发 last_token
         self.is_prefill = True
+        # block_table里记录的是这个seq的kv块的id
         self.block_table = []
         self.temperature = sampling_params.temperature
         self.max_tokens = sampling_params.max_tokens
@@ -55,6 +62,10 @@ class Sequence:
     def completion_token_ids(self):
         return self.token_ids[self.num_prompt_tokens:]
 
+    # Q：num_blocks的语义是什么？该seq的tokens需要多少个KV块？
+    # A：按当前 num_tokens（prompt token 数 + 已生成的 completion token 数）计算，这条序列的 KV 一共要占用多少个 KV 块
+    #    num_blocks 是理论需要的数量
+    #    已分配的块看 seq.block_table 的长度
     @property
     def num_blocks(self):
         return (self.num_tokens + self.block_size - 1) // self.block_size
